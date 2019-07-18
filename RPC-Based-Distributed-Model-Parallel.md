@@ -405,6 +405,7 @@ e = c1 * d
 e.sum().backward()
 ```
 
+![](https://github.com/mrshenli/pytorch/blob/image/Screen%20Shot%202019-07-16%20at%2011.19.31%20AM.png)
 
 The `send` and `recv` autograd functions are inserted during the forward pass, which connect two local graphs into one distributed graph. In the backward pass, the gradient will be passed to the `recv` autograd function on `worker0`, and the `recv` autograd function will then transmit the gradient tensor to `worker1`’s `send` autograd function. Then, `worker1` can kick off the local autograd engine to resume the backward pass. There are a few more details need to be clarified in this simple example:
 
@@ -451,9 +452,9 @@ i = h1 + f1
 i.sum().backward()
 ```
 
+![](https://github.com/mrshenli/pytorch/blob/image/Screen%20Shot%202019-07-16%20at%206.20.52%20PM.png)
 
 
-[Image: Screen Shot 2019-07-16 at 6.20.52 PM.png]
 This example highlights two problems that we need to address:
 
 * **Hidden Autograd Path:** Existing local autograd engine starts from loss (or all outputs), and do a discovery/marking phase to identify all participating functions before executing the real autograd computation. So that all paths in the autograd graph are known upfront. However, we don’t have this luxury in distributed autograd because some parts of the autograd graph reside on remote workers. For example, when grad arrives at `send5`, worker1 cannot tell whether `send3` will be in the backward pass if it only looks at local information. More specifically, `i.sum().backward()` will be the same as `f1.sum().backward()` from worker1’s perspective, but the former involves `send3` and the latter does not. 
