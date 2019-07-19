@@ -21,7 +21,7 @@ ref3 : RRef[Tensor] = t
 ```
 
 
-**Future[T] **- (abbreviation fut) a guarantee that at some future point in time the value of type `T` will be available locally. The action to create `T` locally is assumed to be scheduled and in-progress.  Future is already supported in TorchScript and we are extending this to remote calls. 
+**Future[T] -** (abbreviation fut) a guarantee that at some future point in time the value of type `T` will be available locally. The action to create `T` locally is assumed to be scheduled and in-progress.  Future is already supported in TorchScript and we are extending this to remote calls. 
 
 ```python
 v = fut.wait() # block the current thread until v is ready
@@ -119,9 +119,9 @@ We allow implicit conversion between `T` and `RRef[T]` for arguments of RPC func
 
 **T → T (passing a T to an rpc that accepts a T):** the value T is copied by value, and send over the wire as part of the message invoking the RPC
 
-**T → RRef[T] (passing a T to an rpc that accepts  RRef[T]): **The caller constructs a remote reference to the argument, and sends the *reference* over the wire to the callee. The data is not sent. The callee can then use the reference as a handle to either request the data later or to make further remote calls.
+**T → RRef[T] (passing a T to an rpc that accepts  RRef[T]):** The caller constructs a remote reference to the argument, and sends the *reference* over the wire to the callee. The data is not sent. The callee can then use the reference as a handle to either request the data later or to make further remote calls.
 
-**RRef[T] → T (passing an RRef[T] to an rpc that accepts T): **The callee expects to get an actual value, so the callee needs to turn the reference into a value. The network behavior depends on where the `RRef[T]` lives.
+**RRef[T] → T (passing an RRef[T] to an rpc that accepts T):** The callee expects to get an actual value, so the callee needs to turn the reference into a value. The network behavior depends on where the `RRef[T]` lives.
 
 * If the `RRef[T]` lives on the caller, then the implementation looks up the actual value of `T` locally and pass it by value along the wire similar to the T → T case.
 * If the `RRef[T]` lives on the callee, then the implementation just sends the reference and the callee does the lookup locally.
@@ -474,6 +474,7 @@ The two sections below describe the two algorithms in more details.
 
 
 **Forward pass:** 
+
 For every `send`  **x**:
 
 1. Find `send` functions in **x**’s lineage, by:
@@ -517,6 +518,7 @@ def recv(func, data, from):
 
 
 **Backward pass**: 
+
 On the node that calls `torch.distributed.backward`:
 
 1. Find all `send` functions in the lineage of the loss tensor. In the above example, it will be all 5 `send` functions. These ids will be propagated to the `recv` functions and will be passed to the counterpart `send` functions accordingly. 
@@ -650,7 +652,7 @@ The owner only keeps one `RRef` instance for each data object, while users can f
     2. The owner, upon receiving the notification, updates its local RC and then tells the callee the new fork is now known by the owner.
     3. The callee can starts executing the RPC as soon as it receives the RPC message from the caller, and does not need to wait for the message from the owner. However, it cannot delete its local `RRef` fork until owner's message arrives.
 
-## Reference Count
+### Reference Count
 
 The right time to delete an `RRef` on owner is when there is no living forks on any user and Python GC also agrees to delete the `RRef` instance on the owner. The tricky part is to determine if there is any living forks.
 
