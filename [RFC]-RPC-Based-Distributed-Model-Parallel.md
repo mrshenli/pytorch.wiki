@@ -178,7 +178,7 @@ bref : RRef[Tensor] = remote("worker2", remote_function2, aref)
 
 When an `RRef[T]` goes dead on machine A, a message is sent to the owner of `T` telling it that the reference from machine A is dead.
 
-### Explicit Rref type for return values
+### Explicit RRef type for return values
 
 The above implicit `RRef` argument conversion does not apply to return values. If `remote_function` returns `RRef[T]`, calling it remotely using `torch.remote` would return `RRef[RRef[T]]` instead of `RRef[T]`. This is because when the return value `RRef` of `torch.remote` is first created on the caller who does not know the owner of the real data `T`. T could be stored on the callee of `torch.remote`, but it could also be on a different worker as callee may also make another remote call within `remote_function` and return an `RRef[T]` owned by a different worker. Moreover, the caller is allowed to share the returned `RRef` with other workers immediately after `torch.remote` returns.  However, as by then, the caller does not know the real owner of `T` yet, sharing the `RRef` would break the reference count algorithm.
 
