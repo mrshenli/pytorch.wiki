@@ -1,4 +1,4 @@
-PyTorch currently provide simple APIs for single machine data parallel, distributed data parallel, and single machine model parallel. However, when it comes to distributed model parallel, applications have to build their own scaffold to stitch together local autograd graphs into one global graph. This proposal aims to fill in that gap by providing an RPC-Based distributed model parallel API. In short, applications may run RPC to execute code remotely in the forward pass, and autograd will automatically travel across RPC boundaries in the backward pass. 
+PyTorch currently provides simple APIs for single machine data parallel, distributed data parallel, and single machine model parallel. However, when it comes to distributed model parallel, applications have to build their own scaffold to stitch together local autograd graphs into one global graph. This proposal aims to fill in that gap by providing an RPC-Based distributed model parallel API. In short, applications may run RPC to execute code remotely in the forward pass, and autograd will automatically travel across RPC boundaries in the backward pass. 
 
 # API
 
@@ -45,7 +45,7 @@ Each function above invokes `remote_callable` on a remote worker. Value types in
 
 The *synchronous* variant copies the result value back, blocking the calling thread until the response occurs. The *asynchronous* variant returns immediately with a future. The remote knows that the call *will expect to receive the value* so it will send a message back at some point with the result without further prompting.
 
-The *remote reference* variant returns immediately with a `RRef` of the return value. The remote knows that the caller *does not expect to receive the result value*. 
+The *remote reference* variant returns immediately with an `RRef` of the return value. The remote knows that the caller *does not expect to receive the result value*. 
 
 
 Below shows how these functions are used:
@@ -72,7 +72,7 @@ def remote_function(a : Tensor, b : RRef[Tensor]) -> Tensor:
 # type annotation in the signature, which causes an implicit conversion to a
 # reference type.
 
-# torch.remote always creates a RRef of the result type. 
+# torch.remote always creates an RRef of the result type. 
 # It does not wait for the remote's response. 
 # There is no implied copy of the tensor data yet.
 c : RRef[Tensor] = torch.remote("worker1", remote_function, a, b)
@@ -209,7 +209,7 @@ torch.distributed.init_rpc(backend="pg", init_method="file:///...", name="worker
 
 The `init_rpc` method will create an `RpcAgent` under the hood and will make the current worker ready to send and receive RPC calls. If you call `init_rpc` and use the `ProcessGroup` (`pg`) backend, it acts as a global barrier, where all the node names as collectively synchronized before continuing. This is not the case if you use a peer to peer backend (e.g. tensor pipes), where calling `init_rpc` will register the node name in the specified store and start serving.  
 
-Applications don’t need to explicitly register functions for remote execution, but we do assume same functions are defined on both caller and callee. This is often true as all workers can import same set of libraries or even share the same Python script. 
+Applications don’t need to explicitly register functions for remote execution, but we do assume same functions are defined on both caller and callee. This is often true as all workers can import the same set of libraries or even share the same Python script. 
 
 
 ## Syntax Sugar
@@ -380,7 +380,7 @@ In the first version, `dist.autograd.backward` does not support `RRef` arguments
 * When calling  `torch.rpc` or `RRef.to_here()`, `send` and `recv` autograd functions will be inserted to connect local autograd graphs on multiple workers into one distributed autograd graph. 
 * Every distributed backward pass is assigned a globally unique id (***`autograd_context_id`***), and every participating worker will keep a dedicate context for it. 
 * When the backward computation reaches a `recv` function, it packs the gradient and the `autograd_context_id` in the message, and pass it to its `send` counterpart. 
-* Upon receiving a message for a `send` function in the backward pass, it uses the `autograd_context_id` in the message to identify which backward pass it belongs to, and use the gradient in the message to continue autograd computation locally.
+* Upon receiving a message for a `send` function in the backward pass, it uses the `autograd_context_id` in the message to identify which backward pass it belongs to, and uses the gradient in the message to continue autograd computation locally.
 
 
 
@@ -415,7 +415,7 @@ The `send` and `recv` autograd functions are inserted during the forward pass, w
 * In the backward pass, how does `recv` on `worker0` find the correct `send` on `worker1` to talk to?
     * This can be done by assigning a globally unique ID (**worker*****_id + local send/recv id***) for each `send` / `recv` function pair. 
 * When can `worker1` delete its local autograd graph?
-    * `send` should have the same life time as its corresponding `recv` function. This can be done by sending a message from `worker0` to `worker1` when `recv` is destructed on `worker0`. The `recv` function is kept alive by the `loss` tensor. So, conceptually, the global autograd graph will be deleted when the final loss tensor is gone. 
+    * `send` should have the same lifetime as its corresponding `recv` function. This can be done by sending a message from `worker0` to `worker1` when `recv` is destructed on `worker0`. The `recv` function is kept alive by the `loss` tensor. So, conceptually, the global autograd graph will be deleted when the final loss tensor is gone. 
 
 ### Hidden Autograd Path and Circular Dependency 
 
@@ -463,10 +463,10 @@ This example highlights two problems that we need to address:
     * To address this problem, we propose to only create the `send` autograd function and put it in the ready queue when the grad is received. Note that, when computing dependency count for `add1`, the autograd engine still takes `send1` into account, so that the engine will only start computing grads for add1 after both `add2` and `send1` finish. 
 
 
-Note that we need to record information in the forward pass and do the discovery in the backward pass because we don’t know which `send` function will be participating in the autograd computation. However, if the application can guarantee that all `send` functions will receive grad in the backward pass, we can skip all these complexity and have a more efficient version. Both scenarios are useful so we propose to have two modes:
+Note that we need to record information in the forward pass and do the discovery in the backward pass because we don’t know which `send` function will be participating in the autograd computation. However, if the application can guarantee that all `send` functions will receive grad in the backward pass, we can skip all these complexity and have a more efficient version. Both scenarios are useful, so we propose to have two modes:
 
 * **Smart Mode** supports running backward on a subgraph of the global autograd graph, but there will be extra overhead in both forward and backward pass. 
-* **Fast Mode** skips dependency recording in the forward pass and graph discovery in the backward pass, but application needs to guarantee that *_all send autograd function will receive grad in the backward pass_*. 
+* **Fast Mode** skips dependency recording in the forward pass and graph discovery in the backward pass, but the application needs to guarantee that *_all send autograd function will receive grad in the backward pass_*. 
 
 The two sections below describe the two algorithms in more details. 
 
@@ -587,7 +587,7 @@ torch.distributed.init_rpc(name, backend="pg", all_requires_grad=False)
 ```
 
 
-Internally, `RpcAgent` will create a thread-local driver ID, where driver is the worker that pieces together the autograd graph. In the above example, `Worker3` is the driver. In the forward pass, every `send` function originated from this driver will be tagged with its thread-local driver ID, and this applies to all downstream (upstream in the autograd graph) `send` functions as well. This can be done by either propagating this driver ID to RPC calls recursively, or do an active driver ID discovery by walking the autograd graph before sending a tensor. If this information is ambiguous, e.g., one `send` function traces back to two upstream (downstream in the autograd graph) `recv` functions from two different drivers, it will throw an error. In the backward pass, the thread-local driver id of the loss will be included in the entire autograd execution to identify participating `send` functions. Note that, in this mode, the application cannot keep two disjoint autograd graphs alive at the same time, as that would break the assumption that all send (originated from the driver) will receive grad in the backward pass.
+Internally, `RpcAgent` will create a thread-local driver ID, where a driver is the worker that pieces together the autograd graph. In the above example, `Worker3` is the driver. In the forward pass, every `send` function originated from this driver will be tagged with its thread-local driver ID, and this applies to all downstream (upstream in the autograd graph) `send` functions as well. This can be done by either propagating this driver ID to RPC calls recursively, or do an active driver ID discovery by walking the autograd graph before sending a tensor. If this information is ambiguous, e.g., one `send` function traces back to two upstream (downstream in the autograd graph) `recv` functions from two different drivers, it will throw an error. In the backward pass, the thread-local driver id of the loss will be included in the entire autograd execution to identify participating `send` functions. Note that, in this mode, the application cannot keep two disjoint autograd graphs alive at the same time, as that would break the assumption that all send (originated from the driver) will receive grad in the backward pass.
 
 
 ### Concurrent distributed Backward passes  
@@ -638,15 +638,15 @@ optimizer.step(bw_ctx_id)
 ## RRef 
 
 
-`RRef` is an important concept to build the distributed autograd graph. Each `RRef` is owned by a single worker (i.e., owner) and can be used by multiple users. The owner stores the real data referenced by its `RRef`s, and keeps track of the global reference counts for its `RRef`s. Every `RRef` can be unique identified by a global id `ref_id`, which is assigned at the time it is first created either on a user or on the owner. 
+`RRef` is an important concept for building a distributed autograd graph. Each `RRef` is owned by a single worker (i.e., owner) and can be used by multiple users. The owner stores the real data referenced by its `RRef`s, and keeps track of the global reference counts for its `RRef`s. Every `RRef` can be uniquely identified by a global id `ref_id`, which is assigned at the time it is first created either on a user or on the owner. 
 
 The owner only keeps one `RRef` instance for each data object, while users can fork as many `RRef` instances as necessary. All usage on the owner should retrieve the `RRef` instance using the globally unique `ref_id`. A fork of `RRef` will be created when it is used as an argument or return value in a RPC call, but users don't need to worry about forking/forwarding and reference counting (RC) `RRef`s. These will be handled transparently, and every fork will also have its own `fork_id`, which is guaranteed to be unique across all `RRef` instances for the same data object. 
 
 `RRef` needs to support fast and scalable RPC. Hence, in the RC design, we avoid using any global master to keep `RRef` states. Besides, when worker X invokes RPC on worker Y, Y should be able to start immediately after receiving the RPC request, without waiting for any third-party owner Z (unless Y needs to pull real data from Z), even if neither X nor Y owns the `RRef`. We propose the following algorithm: 
 
 
-1. If owner is the RPC caller, the owner will update RC for the `RRef` accordingly. 
-2. If owner is the RPC callee, the owner will drop the new fork, and use the unique `RRef` id in the fork to access its singleton local `RRef` instance.
+1. If the owner is the RPC caller, the owner will update RC for the `RRef` accordingly. 
+2. If the owner is the RPC callee, the owner will drop the new fork, and use the unique `RRef` id in the fork to access its singleton local `RRef` instance.
 3. If the RPC is between two users:
     1. The caller sends an RPC message to the callee, and also notifies the owner on the new fork.
     2. The owner, upon receiving the notification, updates its local RC and then tells the callee the new fork is now known by the owner.
@@ -654,7 +654,7 @@ The owner only keeps one `RRef` instance for each data object, while users can f
 
 ### Reference Count
 
-The right time to delete an `RRef` on owner is when there is no living forks on any user and Python GC also agrees to delete the `RRef` instance on the owner. The tricky part is to determine if there is any living forks.
+The right time to delete an `RRef` on owner is when there are no living forks on any user and Python GC also agrees to delete the `RRef` instance on the owner. The tricky part is to determine if there are any living forks.
 
 A user can get a fork in three situations:
 
@@ -678,4 +678,4 @@ The owner's view on any node (fork) in the tree has three stages 1) **unknown** 
 * 
 This works because owner's view on x can only change from **known** to **deleted** when x's parent is **known** or **deleted**. If the parent is **known**, owner will not delete local `RRef`. If the parent is **deleted**, this rule recursively applies to the parent's parent, until it reaches the root (owner). To implement the guarantee, we only need to make the caller include its own `fork_id` when notifying the owner on a new fork.
 
-G1 and G2 guarantees correct RC, but does not prevent a user deleting before finishes its own prior RPC calls using that `RRef` fork. This should be OK, because when the caller deserializes the RPC message, it would hold a reference () to that `RRef`, preventing it from been deleted.
+G1 and G2 guarantee correct RC, but does not prevent a user deleting before finishes its own prior RPC calls using that `RRef` fork. This should be OK, because when the caller deserializes the RPC message, it would hold a reference () to that `RRef`, preventing it from been deleted.
