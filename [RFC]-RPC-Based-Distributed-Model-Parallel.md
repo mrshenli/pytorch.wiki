@@ -417,7 +417,7 @@ The `send` and `recv` autograd functions are inserted during the forward pass, w
 * When can `worker1` delete its local autograd graph?
     * `send` should have the same life time as its corresponding `recv` function. This can be done by sending a message from `worker0` to `worker1` when `recv` is destructed on `worker0`. The `recv` function is kept alive by the `loss` tensor. So, conceptually, the global autograd graph will be deleted when the final loss tensor is gone. 
 
-### Hidden autograd Path and Circular Dependency 
+### Hidden Autograd Path and Circular Dependency 
 
 Things can become complicated when an autograd graph contains multiple send/recv pairs. Consider the following example.
 
