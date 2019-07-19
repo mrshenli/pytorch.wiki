@@ -324,8 +324,8 @@ class DMP(nn.Module):
     def forward(self, inputs_rref):
         # RRef[T].__call__(args) is a sugar that translates to 
         # dist.remote(T, RRef.on(), args)
-        `outputs1_rref` = self.net1(inputs_rref)
-        `outputs2_rref = self.net2(outputs1_rref)
+        outputs1_rref = self.net1(inputs_rref)
+        outputs2_rref = self.net2(outputs1_rref)
         return outputs2_rref
         
 # 3. training, run it where you want to call autograd
@@ -629,7 +629,7 @@ Some pseudo-code to illustrate this:
 optimizer = dist.optimizer(model)
 loss = model(inputs)
 bw_ctx_id = dist.autograd.backward(loss, timeout=60) # timeout of 60s
-optimizer.step(bw_ctx_id)`
+optimizer.step(bw_ctx_id)
 ```
 
 
