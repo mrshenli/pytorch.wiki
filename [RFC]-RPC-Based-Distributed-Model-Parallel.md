@@ -34,11 +34,11 @@ fut = torch.fork(lambda x, y: x + y, torch.rand(3, 4), torch.rand(3, 4))
 
 ```python
 # synchronous
-result : T = torch.rpc(`on : Worker, `remote_callable : Callable, *args)`
+result : T = torch.rpc(on : Worker, remote_callable : Callable, *args)
 # asynchronous
-result : Future[T] = torch.async_rpc(`on : Worker, `remote_callable : Callable, *args)`
+result : Future[T] = torch.async_rpc(on : Worker, remote_callable : Callable, *args)
 # remote reference
-result : RRef[T] = torch.remote(`on : Worker, `remote_callable : Callable, *args)`
+result : RRef[T] = torch.remote(on : Worker, remote_callable : Callable, *args)
 ```
 
 Each function above invokes `remote_callable` on a remote worker. Value types in the `args` list are *copied by value* to the remote worker. `RRef[T]` types in the `args` list are *copied by reference* to the remote worker (again see the analogy between `std::string` and `const std::string&`). 
